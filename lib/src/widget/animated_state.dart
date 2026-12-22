@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 abstract class AnimatedState<T extends StatefulWidget> extends State<T>
     with SingleTickerProviderStateMixin {
@@ -14,7 +14,7 @@ abstract class AnimatedState<T extends StatefulWidget> extends State<T>
     super.initState();
     _animationController = AnimationController(
       vsync: this,
-      duration: Durations.medium2,
+      duration: const Duration(milliseconds: 300),
     );
   }
 

@@ -1,0 +1,17 @@
+# Build artifacts and tool caches (overrides .gitignore in dart pub)
+build/
+.dart_tool/
+doc/
+pubspec.lock
+*.iml
+.DS_Store
+
+# Unnecessary example platform projects and large assets
+example/android/
+example/ios/
+example/macos/
+example/linux/
+example/windows/
+example/web/
+example/assets/
+example/test/

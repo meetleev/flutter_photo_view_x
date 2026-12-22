@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 enum DragType { vertical }
 
@@ -29,18 +29,4 @@ class DragEndNotification extends Notification {
   final bool pop;
 
   DragEndNotification({required this.dragType, required this.pop});
-}
-
-class DragCancelNotification extends Notification {
-  final DragType dragType;
-
-  DragCancelNotification({required this.dragType});
-}
-
-class PanZoomUpdateNotification extends Notification {
-  PanZoomUpdateNotification();
-}
-
-class PanZoomReachBoundaryNotification extends Notification {
-  PanZoomReachBoundaryNotification();
 }

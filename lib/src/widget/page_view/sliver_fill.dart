@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 
 /// A sliver that contains multiple box children that each fills the viewport.
@@ -40,7 +40,7 @@ class SpacingSliverFillViewport extends StatelessWidget {
   /// If this is set to true and [viewportFraction] < 1.0, padding will be added
   /// such that the first and last child slivers will be in the center of
   /// the viewport when scrolled all the way to the start or end, respectively.
-  /// You may want to set this to false if this [PageSliverFillViewport] is not the only
+  /// You may want to set this to false if this [SpacingSliverFillViewport] is not the only
   /// widget along this main axis, such as in a [CustomScrollView] with multiple
   /// children.
   ///
@@ -192,8 +192,7 @@ class _RenderSliverFractionalPadding extends RenderSliverEdgeInsetsPadding {
 ///  * [RenderSliverFixedExtentList], which has a configurable [itemExtent].
 ///  * [RenderSliverList], which does not require its children to have the same
 ///    extent in the main axis.
-class SpacingRenderSliverFillViewport
-    extends RenderSliverFixedExtentBoxAdaptor {
+class SpacingRenderSliverFillViewport extends RenderSliverMultiBoxAdaptor {
   /// Creates a sliver that contains multiple box children that each fill the
   /// viewport.
   ///
@@ -207,7 +206,6 @@ class SpacingRenderSliverFillViewport
        _viewportFraction = viewportFraction,
        _pageSpacing = pageSpacing;
 
-  @override
   double get itemExtent =>
       constraints.viewportMainAxisExtent * viewportFraction;
 
@@ -235,11 +233,9 @@ class SpacingRenderSliverFillViewport
     markNeedsLayout();
   }
 
-  @override
   double indexToLayoutOffset(double itemExtent, int index) =>
       itemExtent * index;
 
-  @override
   int getMinChildIndexForScrollOffset(double scrollOffset, double itemExtent) {
     if (itemExtent > 0.0) {
       final double actual = scrollOffset / itemExtent;
@@ -253,7 +249,6 @@ class SpacingRenderSliverFillViewport
     return 0;
   }
 
-  @override
   int getMaxChildIndexForScrollOffset(double scrollOffset, double itemExtent) {
     if (itemExtent > 0.0) {
       final double actual = scrollOffset / itemExtent - 1;
@@ -267,12 +262,29 @@ class SpacingRenderSliverFillViewport
     return 0;
   }
 
-  @override
+  @protected
+  double estimateMaxScrollOffset(
+    SliverConstraints constraints, {
+    int? firstIndex,
+    int? lastIndex,
+    double? leadingScrollOffset,
+    double? trailingScrollOffset,
+  }) {
+    return childManager.estimateMaxScrollOffset(
+      constraints,
+      firstIndex: firstIndex,
+      lastIndex: lastIndex,
+      leadingScrollOffset: leadingScrollOffset,
+      trailingScrollOffset: trailingScrollOffset,
+    );
+  }
+
   double computeMaxScrollOffset(
     SliverConstraints constraints,
     double itemExtent,
   ) {
-    return childManager.childCount * itemExtent;
+    final int count = childManager.childCount;
+    return count > 0 ? count * itemExtent - pageSpacing : 0.0;
   }
 
   @override
@@ -373,7 +385,9 @@ class SpacingRenderSliverFillViewport
         );
         if (child == null) {
           // We have run out of children.
-          estimatedMaxScrollOffset = index * itemExtent;
+          estimatedMaxScrollOffset = index > 0
+              ? index * itemExtent - pageSpacing
+              : 0.0;
           break;
         }
       } else {
@@ -408,10 +422,8 @@ class SpacingRenderSliverFillViewport
     assert(indexOf(firstChild!) == firstIndex);
     assert(targetLastIndex == null || lastIndex <= targetLastIndex);
 
-    if (lastIndex > 0) {
-      // lastChild don't need pageSpacing
-      trailingScrollOffset -= pageSpacing;
-    }
+    // lastChild does not need trailing pageSpacing.
+    trailingScrollOffset -= pageSpacing;
 
     estimatedMaxScrollOffset = math.min(
       estimatedMaxScrollOffset,

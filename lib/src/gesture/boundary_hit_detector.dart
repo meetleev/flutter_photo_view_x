@@ -3,10 +3,12 @@ import 'package:flutter/widgets.dart';
 import '../widget/interactive_viewer.dart';
 
 mixin BoundaryHitDetector on State<InteractiveViewerX> {
-  double get scale => widget.transformationController.value.getMaxScaleOnAxis();
+  TransformationController get transformationController;
+
+  double get scale => transformationController.value.getMaxScaleOnAxis();
 
   Offset get position {
-    final v3 = widget.transformationController.value.getTranslation();
+    final v3 = transformationController.value.getTranslation();
     return Offset(v3.x, v3.y);
   }
 
@@ -20,7 +22,6 @@ mixin BoundaryHitDetector on State<InteractiveViewerX> {
     }
     final x = position.dx.toInt();
     final maxOffset = (screenWidth - childWidth).toInt();
-    // print('position: $x maxOffset: $maxOffset');
     return HitBoundary(x >= 0, x <= maxOffset);
   }
 
@@ -32,7 +33,6 @@ mixin BoundaryHitDetector on State<InteractiveViewerX> {
     }
     final y = position.dy.toInt();
     var maxOffset = (screenHeight - childHeight).toInt();
-    // print('position: $y maxOffset: $maxOffset');
     return HitBoundary(y >= 0, y <= maxOffset);
   }
 
@@ -41,7 +41,6 @@ mixin BoundaryHitDetector on State<InteractiveViewerX> {
     double mainAxisMove,
     double crossAxisMove,
   ) {
-    // print('mainAxisMove---:$mainAxisMove--:$crossAxisMove');
     if (mainAxisMove == 0) {
       return false;
     }
@@ -59,7 +58,6 @@ mixin BoundaryHitDetector on State<InteractiveViewerX> {
 
   bool _shouldMoveHorizontal(Offset move) {
     final hitBoundaryX = _hitBoundaryX();
-    // print('hitBoundaryX---$hitBoundaryX');
     final mainAxisMove = move.dx;
     final crossAxisMove = move.dy;
     return _shouldMoveAxis(hitBoundaryX, mainAxisMove, crossAxisMove);
@@ -67,7 +65,6 @@ mixin BoundaryHitDetector on State<InteractiveViewerX> {
 
   bool _shouldMoveVertical(Offset move) {
     final hitBoundaryY = _hitBoundaryY();
-    // print('hitBoundaryY---$hitBoundaryY');
     final mainAxisMove = move.dy;
     final crossAxisMove = move.dx;
 

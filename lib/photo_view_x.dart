@@ -1,3 +1,5 @@
+/// A Flutter photo viewer and gallery library supporting pinch-to-zoom,
+/// panning, custom page spacing, Hero transitions, and drag-down-to-dismiss.
 library;
 
 export 'src/drag_gesture_page_route.dart';

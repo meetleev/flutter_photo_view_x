@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 Widget _defaultTransitionsBuilder(
   BuildContext context,
@@ -12,11 +12,14 @@ Widget _defaultTransitionsBuilder(
   );
 }
 
+/// A [PageRouteBuilder] that keeps the route non-opaque so the underlying page
+/// remains visible during drag-down-to-dismiss gestures.
 class DragGesturePageRouteBuilder<T> extends PageRouteBuilder<T> {
+  /// Creates a non-opaque page route with customizable transition animations.
   DragGesturePageRouteBuilder({
     required super.pageBuilder,
     super.settings,
-    RouteTransitionsBuilder transitionsBuilder = _defaultTransitionsBuilder,
+    super.transitionsBuilder = _defaultTransitionsBuilder,
     super.transitionDuration,
     super.reverseTransitionDuration,
     super.barrierDismissible,

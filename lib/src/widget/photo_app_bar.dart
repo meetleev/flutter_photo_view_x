@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:photo_view_x/src/widget/animated_state.dart';
 
 class PhotoAppBar extends StatefulWidget implements PreferredSizeWidget {
-  final AppBar child;
+  final PreferredSizeWidget child;
   final AnimationController parentAnimateController;
 
   PhotoAppBar({

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 import 'dart:math' as math;
 
 import 'sliver_fill.dart';
@@ -9,6 +9,8 @@ import 'sliver_fill.dart';
 final SpacingPageController _defaultPageController = SpacingPageController();
 const PageScrollPhysics _kPagePhysics = PageScrollPhysics();
 
+/// A scrollable list that works page by page and supports spacing between pages
+/// via [SpacingPageController.pageSpacing].
 class SpacingPageView extends StatefulWidget {
   /// The axis along which the page view scrolls.
   /// Defaults to [Axis.horizontal].
@@ -38,8 +40,8 @@ class SpacingPageView extends StatefulWidget {
 
   /// A delegate that provides the children for the [PageView].
   ///
-  /// The [PhotoPageView.custom] constructor lets you specify this delegate
-  /// explicitly. The [PhotoPageView] and [PhotoPageView.builder] constructors create a
+  /// The [SpacingPageView.custom] constructor lets you specify this delegate
+  /// explicitly. The [SpacingPageView] and [SpacingPageView.builder] constructors create a
   /// [childrenDelegate] that wraps the given [List] and [IndexedWidgetBuilder],
   /// respectively.
   final SliverChildDelegate childrenDelegate;
@@ -47,12 +49,12 @@ class SpacingPageView extends StatefulWidget {
   /// {@macro flutter.widgets.scrollable.dragStartBehavior}
   final DragStartBehavior dragStartBehavior;
 
-  /// {@macro flutter.material.Material.clipBehavior}
+  /// The content will be clipped (or not) according to this option.
   ///
   /// Defaults to [Clip.hardEdge].
   final Clip clipBehavior;
 
-  /// {@macro flutter.widgets.shadow.scrollBehavior}
+  /// A [ScrollBehavior] that describes how the scrollable widget should behave.
   ///
   /// [ScrollBehavior]s also provide [ScrollPhysics]. If an explicit
   /// [ScrollPhysics] is provided in [physics], it will take precedence,
@@ -65,11 +67,11 @@ class SpacingPageView extends StatefulWidget {
 
   /// Whether to add padding to both ends of the list.
   ///
-  /// If this is set to true and [PhotoPageController.viewportFraction] < 1.0, padding will be added
+  /// If this is set to true and [SpacingPageController.viewportFraction] < 1.0, padding will be added
   /// such that the first and last child slivers will be in the center of
   /// the viewport when scrolled all the way to the start or end, respectively.
   ///
-  /// If [PhotoPageController.viewportFraction] >= 1.0, this property has no effect.
+  /// If [SpacingPageController.viewportFraction] >= 1.0, this property has no effect.
   ///
   /// This property defaults to true and must not be null.
   final bool padEnds;
@@ -90,8 +92,10 @@ class SpacingPageView extends StatefulWidget {
   /// {@macro flutter.widgets.scrollable.restorationId}
   final String? restorationId;
 
+  /// Number of adjacent pages to preload beyond the visible viewport.
   final int preloadPagesCount;
 
+  /// Creates a scrollable list that works page by page from an explicit [List].
   SpacingPageView({
     super.key,
     this.scrollDirection = Axis.horizontal,
@@ -138,6 +142,8 @@ class SpacingPageView extends StatefulWidget {
          findChildIndexCallback: findChildIndexCallback,
        );
 
+  /// Creates a scrollable list that works page by page using a custom
+  /// [SliverChildDelegate].
   SpacingPageView.custom({
     super.key,
     this.scrollDirection = Axis.horizontal,
@@ -160,6 +166,7 @@ class SpacingPageView extends StatefulWidget {
   State<StatefulWidget> createState() => SpacingPageViewState();
 }
 
+/// The state for a [SpacingPageView] widget.
 class SpacingPageViewState extends State<SpacingPageView> {
   int _lastReportedPage = 0;
 
@@ -236,8 +243,7 @@ class SpacingPageViewState extends State<SpacingPageView> {
           return Viewport(
             // independent of implicit scrolling:
             // https://github.com/flutter/flutter/issues/45632
-            cacheExtent: cacheExtent,
-            cacheExtentStyle: CacheExtentStyle.viewport,
+            scrollCacheExtent: ScrollCacheExtent.viewport(cacheExtent),
             axisDirection: axisDirection,
             offset: position,
             clipBehavior: widget.clipBehavior,
@@ -313,8 +319,9 @@ class _ForceImplicitScrollPhysics extends ScrollPhysics {
   final bool allowImplicitScrolling;
 }
 
+/// A controller for [SpacingPageView] that adds [pageSpacing] support.
 class SpacingPageController extends ScrollController {
-  /// The page to show when first creating the [PhotoPageView].
+  /// The page to show when first creating the [SpacingPageView].
   final int initialPage;
 
   /// Save the current [page] with [PageStorage] and restore it if

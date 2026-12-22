@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'boundary_hit_detector.dart';
 
 class PhotoGestureDetector extends StatelessWidget {
@@ -151,10 +151,12 @@ class PhotoViewGestureRecognizer extends ScaleGestureRecognizer {
     for (var v in _pointerLocations.values) {
       offset += v;
     }
-    var count = math.min(1, _pointerLocations.length);
+    final count = math.max(1, _pointerLocations.length);
     _currentFocalPoint = offset / count.toDouble();
 
-    if (event is PointerMoveEvent) {
+    if (event is PointerMoveEvent &&
+        _lastFocalPoint != null &&
+        _currentFocalPoint != null) {
       final move = _lastFocalPoint! - _currentFocalPoint!;
       bool shouldMove = hitDetector.shouldMove(move, scrollDirection!);
       if (shouldMove || 1 < _pointerLocations.length) {

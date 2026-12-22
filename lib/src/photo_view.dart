@@ -5,40 +5,77 @@ import 'drag_down_pop.dart';
 import 'notification.dart';
 import 'widget/interactive_viewer.dart';
 
-enum _PanDirection {
-  none,
-  // horizontal,
-  vertical,
-}
+enum _PanDirection { none, vertical }
 
+/// A widget that displays its [child] with pinch-to-zoom, double-tap zoom,
+/// panning, and vertical drag-down-to-dismiss gestures.
+///
+/// When used inside a [PhotoScaffold], tapping dispatches a notification to
+/// toggle full-screen mode and dragging down fades the background before
+/// dismissing the route.
 class PhotoView extends StatefulWidget {
+  /// The content (typically an image or [Hero]) to display and interact with.
   final Widget child;
+
+  /// Optional callback invoked when the user taps the photo while [tapEnabled]
+  /// is `true`.
   final GestureTapCallback? onTap;
+
+  /// Whether single-tap gestures trigger [onTap] and full-screen toggling.
+  ///
+  /// Defaults to `true`.
   final bool tapEnabled;
-  final Function()? onDismiss;
+
+  /// Optional callback invoked when a vertical drag exceeds [dismissThreshold].
+  final VoidCallback? onDismiss;
+
+  /// The maximum allowed zoom scale. Defaults to `2.5`.
   final double maxScale;
 
+  /// The minimum allowed zoom scale. Defaults to `1.0`.
   final double minScale;
+
+  /// Optional controller for reading or modifying the zoom/pan transformation.
+  ///
+  /// When provided, the caller retains ownership and is responsible for
+  /// disposing it.
+  final TransformationController? transformationController;
+
+  /// Whether pinch and double-tap scaling gestures are enabled.
+  ///
+  /// Defaults to `true`.
+  final bool scaleEnabled;
+
+  /// Whether panning gestures are enabled. Defaults to `true`.
+  final bool panEnabled;
+
+  /// Vertical downward drag distance (in logical pixels) required to trigger
+  /// dismissal. Defaults to `100.0`.
+  final double dismissThreshold;
+
+  /// Creates a [PhotoView].
   const PhotoView({
     super.key,
     required this.child,
     this.onTap,
-    required this.tapEnabled,
+    this.tapEnabled = true,
     this.onDismiss,
     this.maxScale = 2.5,
     this.minScale = 1,
-  });
+    this.transformationController,
+    this.scaleEnabled = true,
+    this.panEnabled = true,
+    this.dismissThreshold = 100.0,
+  }) : assert(minScale > 0),
+       assert(maxScale >= minScale),
+       assert(dismissThreshold > 0);
 
   @override
   State<StatefulWidget> createState() => PhotoViewState();
 }
 
-class PhotoViewState extends State<PhotoView>
-    with SingleTickerProviderStateMixin {
-  // Offset? _doubleTapLocalPosition;
-  // late AnimationController _animateController;
-  // Animation<Matrix4>? _animation;
-  // final TransformationController _transformationController = TransformationController();
+/// The state for a [PhotoView] widget.
+class PhotoViewState extends State<PhotoView> {
   final GlobalKey<DragDownPopState> _dragDownPopKey = GlobalKey();
 
   bool _isPanEvent(int pointerCount, [double scale = 1.0]) =>
@@ -48,20 +85,9 @@ class PhotoViewState extends State<PhotoView>
   late Size _screenSize;
 
   @override
-  void initState() {
-    super.initState();
-    /*_animateController = AnimationController(
-      duration: const Duration(milliseconds: 300),
-      vsync: this,
-    )..addListener(() {
-        _transformationController.value = _animation?.value ?? Matrix4.identity();
-      });*/
-  }
-
-  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _screenSize = MediaQuery.of(context).size;
+    _screenSize = MediaQuery.sizeOf(context);
   }
 
   @override
@@ -72,6 +98,11 @@ class PhotoViewState extends State<PhotoView>
       onInteractionUpdate: _onInteractionUpdate,
       onInteractionEnd: _onInteractionEnd,
       onScaleChange: _onScaleChange,
+      transformationController: widget.transformationController,
+      scaleEnabled: widget.scaleEnabled,
+      panEnabled: widget.panEnabled,
+      minScale: widget.minScale,
+      maxScale: widget.maxScale,
       scaleBoundaries: ScaleBoundaries(
         childSize: _screenSize,
         outerSize: _screenSize,
@@ -79,55 +110,13 @@ class PhotoViewState extends State<PhotoView>
       child: DragDownPop(
         key: _dragDownPopKey,
         onDismiss: widget.onDismiss,
+        dismissThreshold: widget.dismissThreshold,
         child: widget.child,
       ),
     );
   }
 
-  /*void _onDoubleTap() {
-    Matrix4 matrix = _transformationController.value.clone();
-    // print('_onDoubleTap---${_transformationController.value.toString()}');
-    double currentScale = matrix.row0.x;
-
-    double targetScale = widget.minScale;
-
-    if (currentScale <= widget.minScale) {
-      targetScale = widget.maxScale * 0.7;
-    }
-
-    double offSetX = targetScale == 1.0 ? 0.0 : -_doubleTapLocalPosition!.dx * (targetScale - 1);
-    double offSetY = targetScale == 1.0 ? 0.0 : -_doubleTapLocalPosition!.dy * (targetScale - 1);
-
-    matrix = Matrix4.fromList([
-      targetScale,
-      matrix.row1.x,
-      matrix.row2.x,
-      matrix.row3.x,
-      matrix.row0.y,
-      targetScale,
-      matrix.row2.y,
-      matrix.row3.y,
-      matrix.row0.z,
-      matrix.row1.z,
-      targetScale,
-      matrix.row3.z,
-      offSetX,
-      offSetY,
-      matrix.row2.w,
-      matrix.row3.w
-    ]);
-
-    _animation = Matrix4Tween(
-      begin: _transformationController.value,
-      end: matrix,
-    ).animate(
-      CurveTween(curve: Curves.easeOut).animate(_animateController),
-    );
-    _animateController.forward(from: 0);
-  }*/
-
   void _onInteractionStart(ScaleStartDetails details) {
-    // print('_onInteractionStart---$details');
     if (_isPanEvent(details.pointerCount)) {
       _panStart(
         DragStartDetails(
@@ -139,9 +128,8 @@ class PhotoViewState extends State<PhotoView>
   }
 
   void _onInteractionUpdate(ScaleUpdateDetails details) {
-    // print('onInteractionUpdate---$details');
     if (_isPanEvent(details.pointerCount, details.scale)) {
-      var updateDetails = DragUpdateDetails(
+      final updateDetails = DragUpdateDetails(
         globalPosition: details.focalPoint,
         delta: details.focalPointDelta,
         localPosition: details.localFocalPoint,
@@ -151,14 +139,8 @@ class PhotoViewState extends State<PhotoView>
   }
 
   void _onInteractionEnd(ScaleEndDetails details) {
-    // print('details.pointerCount---${details.pointerCount}');
-    // _panEnd(DragEndDetails(velocity: details.velocity));
     if (_PanDirection.vertical == _panDirection) {
       _onVerticalDragEnd(DragEndDetails(velocity: details.velocity));
-    }
-    // print('_panDirection---$_panDirection');
-    if (_PanDirection.none == _panDirection) {
-      // _onBoundaryDetection();
     }
     _panDirection = _PanDirection.none;
   }
@@ -177,15 +159,12 @@ class PhotoViewState extends State<PhotoView>
     }
   }
 
-  // void _panEnd(DragEndDetails dragEndDetails) {}
-
   void _panUpdateDirection(DragUpdateDetails details) {
-    var scale = _scale ?? 1;
-    if (10 < (scale * 10).toInt()) return;
-    var delta = details.delta;
+    final double scale = _scale ?? widget.minScale;
+    if (scale > widget.minScale + 0.01) return;
+    final delta = details.delta;
     if (delta.dy.abs() > delta.dx.abs()) {
-      if (_PanDirection.vertical != _panDirection &&
-          (null == _scale || null != _scale && 10 == (scale * 10).toInt())) {
+      if (_PanDirection.vertical != _panDirection) {
         _panDirection = _PanDirection.vertical;
         _onVerticalDragStart(
           DragStartDetails(
@@ -217,27 +196,5 @@ class PhotoViewState extends State<PhotoView>
 
   void _onScaleChange(double scale) {
     _scale = scale;
-    // print('_onScaleChange---$scale');
   }
-
-  /* void _onPanZoomLeftBoundary() {
-    print('_onPanZoomLeftBoundary');
-    PanZoomReachBoundaryNotification().dispatch(context);
-  }
-
-  void _onPanZoomRightBoundary() {
-    print('_onPanZoomRightBoundary');
-    PanZoomReachBoundaryNotification().dispatch(context);
-  }
-
-  void _onPanZoomUpdate() {
-    print('_onPanZoomUpdate');
-    PanZoomUpdateNotification().dispatch(context);
-  }*/
-
-  /*void _onHorizontalDragUpdate(DragUpdateDetails dragUpdateDetails) {}
-
-  void _onHorizontalDragEnd(DragEndDetails details) {}
-
-  void _onHorizontalDragStart(DragStartDetails dragStartDetails) {}*/
 }

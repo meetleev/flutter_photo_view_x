@@ -6,7 +6,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/physics.dart';
 import 'package:photo_view_x/src/gesture/boundary_hit_detector.dart';
 import 'package:vector_math/vector_math_64.dart' show Quad, Vector3, Matrix4;
@@ -70,16 +70,14 @@ class InteractiveViewerX extends StatefulWidget {
     this.panEnabled = true,
     this.scaleEnabled = true,
     this.scaleFactor = 200.0,
-    TransformationController? transformationController,
+    this.transformationController,
     this.alignment,
     this.trackpadScrollCausesScale = false,
     required Widget this.child,
     required this.scaleBoundaries,
     this.onScaleChange,
     this.onTap,
-  }) : transformationController =
-           transformationController ?? TransformationController(),
-       assert(minScale > 0),
+  }) : assert(minScale > 0),
        assert(interactionEndFrictionCoefficient > 0),
        assert(minScale.isFinite),
        assert(maxScale > 0),
@@ -120,16 +118,14 @@ class InteractiveViewerX extends StatefulWidget {
     this.panEnabled = true,
     this.scaleEnabled = true,
     this.scaleFactor = 200.0,
-    TransformationController? transformationController,
+    this.transformationController,
     this.alignment,
     this.trackpadScrollCausesScale = false,
     required InteractiveViewerWidgetBuilder this.builder,
     required this.scaleBoundaries,
     this.onScaleChange,
     this.onTap,
-  }) : transformationController =
-           transformationController ?? TransformationController(),
-       assert(minScale > 0),
+  }) : assert(minScale > 0),
        assert(interactionEndFrictionCoefficient > 0),
        assert(minScale.isFinite),
        assert(maxScale > 0),
@@ -386,7 +382,7 @@ class InteractiveViewerX extends StatefulWidget {
   ///
   ///  * [ValueNotifier], the parent class of TransformationController.
   ///  * [TextEditingController] for an example of another similar pattern.
-  final TransformationController transformationController;
+  final TransformationController? transformationController;
 
   final Function(double scale)? onScaleChange;
   final GestureTapCallback? onTap;
@@ -500,7 +496,14 @@ class InteractiveViewerX extends StatefulWidget {
 
 class InteractiveViewerXState extends State<InteractiveViewerX>
     with TickerProviderStateMixin, BoundaryHitDetector {
-  TransformationController get _transformer => widget.transformationController;
+  TransformationController? _internalTransformationController;
+
+  @override
+  TransformationController get transformationController =>
+      widget.transformationController ??
+      (_internalTransformationController ??= TransformationController());
+
+  TransformationController get _transformer => transformationController;
   final GlobalKey _childKey = GlobalKey();
   final GlobalKey _parentKey = GlobalKey();
   Animation<Offset>? _animation;
@@ -1065,15 +1068,11 @@ class InteractiveViewerXState extends State<InteractiveViewerX>
   }
 
   void _handleScaleAnimation() {
-    if (!_scaleController.isAnimating) {
-      _currentAxis = null;
-      _scaleAnimation?.removeListener(_handleScaleAnimation);
-      _scaleAnimation = null;
-      _scaleController.reset();
-      _onScaleChange(_transformer.value.getMaxScaleOnAxis());
+    final Animation<double>? scaleAnimation = _scaleAnimation;
+    if (scaleAnimation == null) {
       return;
     }
-    final double desiredScale = _scaleAnimation!.value;
+    final double desiredScale = scaleAnimation.value;
     final double scaleChange =
         desiredScale / _transformer.value.getMaxScaleOnAxis();
     final Offset referenceFocalPoint = _transformer.toScene(
@@ -1092,9 +1091,23 @@ class InteractiveViewerXState extends State<InteractiveViewerX>
       _transformer.value,
       focalPointSceneScaled - referenceFocalPoint,
     );
+    if (!_scaleController.isAnimating) {
+      _currentAxis = null;
+      scaleAnimation.removeListener(_handleScaleAnimation);
+      _scaleAnimation = null;
+      _scaleController.reset();
+      _onScaleChange(_transformer.value.getMaxScaleOnAxis());
+    }
   }
 
+  double? _lastReportedScale;
+
   void _handleTransformation() {
+    final double currentScale = _transformer.value.getMaxScaleOnAxis();
+    if (_lastReportedScale != currentScale) {
+      _lastReportedScale = currentScale;
+      _onScaleChange(currentScale);
+    }
     // A change to the TransformationController's value is a change to the
     // state.
     setState(() {});
@@ -1106,6 +1119,8 @@ class InteractiveViewerXState extends State<InteractiveViewerX>
     _controller = AnimationController(vsync: this);
     _scaleController = AnimationController(vsync: this);
 
+    _lastReportedScale = _transformer.value.getMaxScaleOnAxis();
+    _onScaleChange(_lastReportedScale!);
     _transformer.addListener(_handleTransformation);
   }
 
@@ -1113,24 +1128,32 @@ class InteractiveViewerXState extends State<InteractiveViewerX>
   void didUpdateWidget(InteractiveViewerX oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    final TransformationController newController =
-        widget.transformationController;
-    if (newController == oldWidget.transformationController) {
+    if (widget.transformationController == oldWidget.transformationController) {
       return;
     }
-    _transformer.removeListener(_handleTransformation);
-    if (newController == oldWidget.transformationController) {
-      oldWidget.transformationController.dispose();
+    final TransformationController? oldController =
+        oldWidget.transformationController ?? _internalTransformationController;
+    oldController?.removeListener(_handleTransformation);
+    if (oldWidget.transformationController == null &&
+        widget.transformationController != null) {
+      _internalTransformationController?.dispose();
+      _internalTransformationController = null;
     }
+    _lastReportedScale = _transformer.value.getMaxScaleOnAxis();
+    _onScaleChange(_lastReportedScale!);
     _transformer.addListener(_handleTransformation);
   }
 
   @override
   void dispose() {
+    _animation?.removeListener(_handleInertiaAnimation);
+    _scaleAnimation?.removeListener(_handleScaleAnimation);
     _controller.dispose();
     _scaleController.dispose();
-    _transformer.removeListener(_handleTransformation);
-    _transformer.dispose();
+    final TransformationController? controller =
+        widget.transformationController ?? _internalTransformationController;
+    controller?.removeListener(_handleTransformation);
+    _internalTransformationController?.dispose();
     super.dispose();
   }
 
@@ -1191,15 +1214,28 @@ class InteractiveViewerXState extends State<InteractiveViewerX>
   }
 
   void _onDoubleTap() {
-    double currentScale = _transformer.value.getMaxScaleOnAxis();
-    double targetScale = 1;
-
-    if ((currentScale * 100).toInt() <= 100) {
-      targetScale = widget.maxScale * 0.7;
-    } else {
-      targetScale = 1;
+    if (!widget.scaleEnabled || _doubleTapLocalPosition == null) {
+      return;
     }
 
+    final double currentScale = _transformer.value.getMaxScaleOnAxis();
+    final double candidate = widget.maxScale * 0.7;
+    final double doubleTapTarget = candidate > widget.minScale
+        ? candidate
+        : widget.maxScale;
+    final double targetScale = currentScale <= widget.minScale + 0.01
+        ? doubleTapTarget
+        : widget.minScale;
+    if (targetScale == currentScale) {
+      return;
+    }
+
+    if (_controller.isAnimating) {
+      _controller.stop();
+      _animation?.removeListener(_handleInertiaAnimation);
+      _animation = null;
+    }
+    _scaleAnimation?.removeListener(_handleScaleAnimation);
     _scaleAnimationFocalPoint = _doubleTapLocalPosition!;
 
     _scaleAnimation = Tween<double>(
@@ -1208,8 +1244,9 @@ class InteractiveViewerXState extends State<InteractiveViewerX>
     ).animate(CurveTween(curve: Curves.easeOut).animate(_scaleController));
 
     _scaleController.duration = const Duration(milliseconds: 300);
+    _scaleController.reset();
     _scaleAnimation?.addListener(_handleScaleAnimation);
-    _scaleController.forward(from: 0);
+    _scaleController.forward();
   }
 
   void _onScaleChange(double scale) {
@@ -1256,65 +1293,6 @@ class _InteractiveViewerBuilt extends StatelessWidget {
     }
 
     return ClipRect(clipBehavior: clipBehavior, child: child);
-  }
-}
-
-/// A thin wrapper on [ValueNotifier] whose value is a [Matrix4] representing a
-/// transformation.
-///
-/// The [value] defaults to the identity matrix, which corresponds to no
-/// transformation.
-///
-/// See also:
-///
-///  * [InteractiveViewerX.transformationController] for detailed documentation
-///    on how to use TransformationController with [InteractiveViewerX].
-class TransformationController extends ValueNotifier<Matrix4> {
-  /// Create an instance of [TransformationController].
-  ///
-  /// The [value] defaults to the identity matrix, which corresponds to no
-  /// transformation.
-  TransformationController([Matrix4? value])
-    : super(value ?? Matrix4.identity());
-
-  /// Return the scene point at the given viewport point.
-  ///
-  /// A viewport point is relative to the parent while a scene point is relative
-  /// to the child, regardless of transformation. Calling toScene with a
-  /// viewport point essentially returns the scene coordinate that lies
-  /// underneath the viewport point given the transform.
-  ///
-  /// The viewport transforms as the inverse of the child (i.e. moving the child
-  /// left is equivalent to moving the viewport right).
-  ///
-  /// This method is often useful when determining where an event on the parent
-  /// occurs on the child. This example shows how to determine where a tap on
-  /// the parent occurred on the child.
-  ///
-  /// ```dart
-  /// @override
-  /// Widget build(BuildContext context) {
-  ///   return GestureDetector(
-  ///     onTapUp: (TapUpDetails details) {
-  ///       _childWasTappedAt = _transformationController.toScene(
-  ///         details.localPosition,
-  ///       );
-  ///     },
-  ///     child: InteractiveViewer(
-  ///       transformationController: _transformationController,
-  ///       child: child,
-  ///     ),
-  ///   );
-  /// }
-  /// ```
-  Offset toScene(Offset viewportPoint) {
-    // On viewportPoint, perform the inverse transformation of the scene to get
-    // where the point would be in the scene before the transformation.
-    final Matrix4 inverseMatrix = Matrix4.inverted(value);
-    final Vector3 untransformed = inverseMatrix.transform3(
-      Vector3(viewportPoint.dx, viewportPoint.dy, 0),
-    );
-    return Offset(untransformed.x, untransformed.y);
   }
 }
 
@@ -1434,21 +1412,4 @@ Axis? _getPanAxis(Offset point1, Offset point2) {
   final double x = point2.dx - point1.dx;
   final double y = point2.dy - point1.dy;
   return x.abs() > y.abs() ? Axis.horizontal : Axis.vertical;
-}
-
-/// This enum is used to specify the behavior of the [InteractiveViewer] when
-/// the user drags the viewport.
-enum PanAxis {
-  /// The user can only pan the viewport along the horizontal axis.
-  horizontal,
-
-  /// The user can only pan the viewport along the vertical axis.
-  vertical,
-
-  /// The user can pan the viewport along the horizontal and vertical axes
-  /// but not diagonally.
-  aligned,
-
-  /// The user can pan the viewport freely in any direction.
-  free,
 }

@@ -1,12 +1,18 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'notification.dart';
 
 class DragDownPop extends StatefulWidget {
   final Widget child;
-  final Function()? onDismiss;
+  final VoidCallback? onDismiss;
+  final double dismissThreshold;
 
-  const DragDownPop({super.key, required this.child, this.onDismiss});
+  const DragDownPop({
+    super.key,
+    required this.child,
+    this.onDismiss,
+    this.dismissThreshold = 100.0,
+  }) : assert(dismissThreshold > 0);
 
   @override
   State<StatefulWidget> createState() => DragDownPopState();
@@ -21,10 +27,10 @@ class DragDownPopState extends State<DragDownPop>
   );
   double _centerPosY = 0;
   Offset _resetOffset = Offset.zero;
-  late Animation _resetAnimation;
+  double _resetScale = 1.0;
+  late Animation<double> _resetAnimation;
   double _beginScale = 1;
   final GlobalKey _childKey = GlobalKey();
-  RenderBox? _renderBox;
 
   @override
   void initState() {
@@ -34,12 +40,24 @@ class DragDownPopState extends State<DragDownPop>
           duration: const Duration(milliseconds: 300),
           vsync: this,
         )..addListener(() {
-          double dx =
-              _resetAnimation.value * (1 - _resetOffset.dx) + _resetOffset.dx;
-          double dy =
-              _resetAnimation.value * (1 - _resetOffset.dy) + _resetOffset.dy;
-          _offsetNotifier.value = Offset(dx, dy);
-          _onAnimationUpdateReverseByOffset();
+          _offsetNotifier.value =
+              Offset.lerp(_resetOffset, Offset.zero, _resetAnimation.value) ??
+              Offset.zero;
+          _scaleNotifier.value =
+              _resetScale + (_beginScale - _resetScale) * _resetAnimation.value;
+          final double value = _resetAnimation.value >= 1.0
+              ? 0.0
+              : (_centerPosY > 0
+                    ? (_offsetNotifier.value.dy.abs() / _centerPosY).clamp(
+                        0.0,
+                        1.0,
+                      )
+                    : 0.0);
+          DragUpdateNotification(
+            dragType: DragType.vertical,
+            value: value,
+            reverse: true,
+          ).dispatch(context);
         });
     _resetAnimation = CurvedAnimation(
       parent: _resetAnimationController,
@@ -67,30 +85,36 @@ class DragDownPopState extends State<DragDownPop>
   }
 
   void onVerticalDragStart(DragStartDetails details) {
-    _beginScale = _scaleNotifier.value;
+    if (_resetAnimationController.isAnimating) {
+      _resetAnimationController.stop();
+    } else {
+      _beginScale = _scaleNotifier.value;
+    }
     DragStartNotification(dragType: DragType.vertical).dispatch(context);
   }
 
   void onPanUpdate(DragUpdateDetails details) {
     _offsetNotifier.value += details.delta;
-    _renderBox ??= _childKey.currentContext?.findRenderObject() as RenderBox?;
-    var pos = _renderBox?.localToGlobal(Offset.zero);
-    // var _renderBoxCenterPosY =pos.dy;
-    // print('renderObj---$pos--');
-    0 < pos!.dy
+    final renderBox =
+        _childKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null || !renderBox.attached) return;
+    final pos = renderBox.localToGlobal(Offset.zero);
+    0 < pos.dy
         ? _onAnimationUpdateByOffset()
         : _onAnimationUpdateReverseByOffset();
   }
 
   void _onAnimationUpdateReverseByOffset() {
-    var percent = _offsetNotifier.value.dy.abs() / _centerPosY;
-    // print('percent---$percent');
-    var lastScale = _scaleNotifier.value;
+    if (_centerPosY <= 0) return;
+    final percent = (_offsetNotifier.value.dy.abs() / _centerPosY).clamp(
+      0.0,
+      1.0,
+    );
+    final lastScale = _scaleNotifier.value;
     if (lastScale != _beginScale) {
-      // print('need reverse---$lastScale');
-      var scaleOffset = lastScale + 0.5 * percent;
+      final scaleOffset = lastScale + 0.5 * percent;
       _scaleNotifier.value = math.min(_beginScale, scaleOffset);
-      double fixPercent = _beginScale < scaleOffset ? 0 : percent;
+      final double fixPercent = _beginScale < scaleOffset ? 0 : percent;
       DragUpdateNotification(
         dragType: DragType.vertical,
         value: fixPercent,
@@ -100,7 +124,11 @@ class DragDownPopState extends State<DragDownPop>
   }
 
   void _onAnimationUpdateByOffset() {
-    var percent = _offsetNotifier.value.dy.abs() / _centerPosY;
+    if (_centerPosY <= 0) return;
+    final percent = (_offsetNotifier.value.dy.abs() / _centerPosY).clamp(
+      0.0,
+      1.0,
+    );
     _scaleNotifier.value = 1 - 0.5 * percent;
     DragUpdateNotification(
       dragType: DragType.vertical,
@@ -110,13 +138,12 @@ class DragDownPopState extends State<DragDownPop>
   }
 
   void onVerticalDragEnd(DragEndDetails details) {
-    // print('_offsetNotifier.value.dy--||| ${_offsetNotifier.value.dy}');
-    var needPop = _offsetNotifier.value.dy > 100;
-    // print('needPop---$needPop');
+    final needPop = _offsetNotifier.value.dy > widget.dismissThreshold;
     if (needPop) {
       widget.onDismiss?.call();
     } else {
       _resetOffset = _offsetNotifier.value;
+      _resetScale = _scaleNotifier.value;
       _resetAnimationController.forward(from: 0);
     }
     DragEndNotification(
@@ -136,6 +163,6 @@ class DragDownPopState extends State<DragDownPop>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _centerPosY = MediaQueryData.fromView(View.of(context)).size.height * 0.5;
+    _centerPosY = MediaQuery.sizeOf(context).height * 0.5;
   }
 }
